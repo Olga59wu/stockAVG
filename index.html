@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FinTrack Elite - 國泰證券精算引擎</title>
+    <!-- 引入 Tailwind CSS 進行快速樣式排版 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google 字體 Plus Jakarta Sans，提供現代感且專業的數字與英文字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        // Tailwind CSS 客製化設定檔
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['"Plus Jakarta Sans"', 'sans-serif'] },
+                    colors: {
+                        brand: { 
+                            50: '#f0f7ff',
+                            500: '#3b82f6',
+                            600: '#2563eb', 
+                            700: '#1d4ed8',
+                            800: '#1e3a8a', 
+                            900: '#172554'  
+                        }
+                    },
+                    boxShadow: {
+                        'glass': '0 8px 32px 0 rgba(31, 38, 135, 0.07)',
+                        'glass-sm': '0 4px 16px 0 rgba(31, 38, 135, 0.05)',
+                        'glow': '0 0 20px rgba(59, 130, 246, 0.3)'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 基礎背景：微弱網點 + 底層光暈 */
+        body { 
+            background-color: #f4f7fb; 
+            background-image: radial-gradient(circle at 1.5px 1.5px, #cbd5e1 1px, transparent 0);
+            background-size: 24px 24px;
+            -webkit-font-smoothing: antialiased;
+            color: #1e293b;
+        }
+        [v-cloak] { display: none; }
+        
+        /* 核心毛玻璃效果 Class */
+        .glass-panel { 
+            background: rgba(255, 255, 255, 0.65); 
+            backdrop-filter: blur(16px); 
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.8); 
+        }
+        .glass-header { 
+            background: rgba(255, 255, 255, 0.75); 
+            backdrop-filter: blur(12px); 
+            border-bottom: 1px solid rgba(255, 255, 255, 0.6); 
+        }
+        .glass-input {
+            background: rgba(255, 255, 255, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(8px);
+        }
+        
+        input, button { font-size: 15px !important; transition: all 0.2s ease; }
+        
+        /* 自定義優雅的滾動條 */
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(203, 213, 225, 0.5); border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.8); }
+        body::-webkit-scrollbar { display: none; }
+        
+        /* 動態底層光暈動畫 */
+        @keyframes float1 { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(2%, 5%) scale(1.05); } 100% { transform: translate(0, 0) scale(1); } }
+        @keyframes float2 { 0% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-2%, -5%) scale(1.05); } 100% { transform: translate(0, 0) scale(1); } }
+        .blob-1 { animation: float1 15s ease-in-out infinite; }
+        .blob-2 { animation: float2 18s ease-in-out infinite; }
+
+        /* Vue Transition 動畫 */
+        .fade-up-enter-active, .fade-up-leave-active { transition: all 0.2s ease; }
+        .fade-up-enter-from, .fade-up-leave-to { opacity: 0; transform: translateY(10px); }
+        .list-move, .list-enter-active, .list-leave-active { transition: all 0.5s ease; }
+        .list-enter-from, .list-leave-to { opacity: 0; transform: scale(0.95); }
+        .list-leave-active { position: absolute; }
+    </style>
+</head>
+<body class="font-sans selection:bg-brand-100 relative">
+    
+    <!-- 視覺裝飾：底層微光暈 -->
+    <div class="fixed inset-0 z-[-1] overflow-hidden pointer-events-none">
+        <div class="blob-1 absolute top-[-10%] left-[-10%] w-[50vw] h-[50vw] rounded-full bg-blue-300/20 blur-[100px]"></div>
+        <div class="blob-2 absolute bottom-[-10%] right-[-10%] w-[60vw] h-[60vw] rounded-full bg-purple-300/20 blur-[120px]"></div>
+    </div>
+
+    <!-- Vue 應用程式掛載點 -->
+    <div id="app" v-cloak>
+        
+        <!-- ==================== 頂部導覽列 ==================== -->
+        <header class="glass-header sticky top-0 z-50 px-4 py-3 shadow-sm">
+            <div class="max-w-7xl mx-auto flex justify-between items-center">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 bg-gradient-to-br from-brand-500 to-brand-700 text-white rounded-md flex items-center justify-center shadow-glow">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="m17 5-5-3-5 3"/><path d="m7 19 5 3 5-3"/></svg>
+                    </div>
+                    <div>
+                        <h1 class="text-base font-extrabold tracking-tight text-slate-800 leading-none">FinTrack <span class="text-brand-600">Elite</span></h1>
+                        <p class="text-[8px] font-bold text-slate-400 uppercase tracking-[0.15em] mt-0.5">Cathay Sec. Algorithm</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <template v-if="user">
+                        <div class="flex items-center gap-2 pr-1.5 pl-3 py-1.5 glass-panel rounded-md shadow-sm">
+                            <span class="text-xs font-bold text-slate-600 hidden sm:block tracking-tight">{{ user.displayName || '使用者' }}</span>
+                            <img :src="user.photoURL || 'https://via.placeholder.com/32'" class="w-6 h-6 rounded border border-white">
+                            <button @click="handleLogout" class="p-1 text-slate-400 hover:text-rose-500 transition-colors rounded" title="登出">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                            </button>
+                        </div>
+                    </template>
+                    <button v-else @click="handleLogin" class="bg-gradient-to-r from-brand-600 to-brand-700 text-white px-4 py-2 rounded-md text-xs font-bold shadow-glow hover:opacity-90 transition-all">
+                        Google 登入
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-7xl mx-auto px-4 mt-8 pb-24">
+            
+            <!-- ==================== 未登入歡迎畫面 ==================== -->
+            <div v-if="!user && !authLoading" class="max-w-md mx-auto text-center py-24 glass-panel rounded-lg shadow-glass px-8 mt-10">
+                <div class="w-16 h-16 bg-white/60 text-brand-600 rounded-md flex items-center justify-center mx-auto mb-6 shadow-sm border border-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                </div>
+                <h2 class="text-2xl font-extrabold text-slate-800 mb-2 tracking-tight">國泰證券精算引擎</h2>
+                <p class="text-slate-500 text-sm mb-8 leading-relaxed">請登入以體驗精準對齊券商的資產淨損益試算。</p>
+                <button @click="handleLogin" class="w-full bg-gradient-to-r from-brand-600 to-brand-700 text-white py-3 rounded-md font-bold text-base shadow-glow hover:scale-[0.98] transition-all">
+                    立即登入
+                </button>
+            </div>
+
+            <!-- ==================== 已登入主控台 ==================== -->
+            <div v-else-if="user" class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+                
+                <!-- ▍ 左側面板：數據總覽與表單 -->
+                <div class="lg:col-span-4 space-y-6">
+                    
+                    <!-- 總資產估值面板 (Est. Net Valuation) -->
+                    <div v-if="stocks.length > 0" class="glass-panel px-5 py-5 rounded-lg shadow-glass relative overflow-hidden">
+                        <div class="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-brand-50 to-slate-100 rounded-bl-[2rem] opacity-60 pointer-events-none"></div>
+                        <div class="flex flex-col relative z-10">
+                            <div class="flex justify-between items-center mb-1.5">
+                                <p class="text-[9px] font-bold text-slate-400 uppercase tracking-[0.15em]">Est. Net Valuation</p>
+                                <span class="text-[8px] bg-brand-50 text-brand-600 px-1.5 py-0.5 rounded border border-brand-100 font-bold uppercase tracking-wider">已扣除 2.8折手續費與稅金</span>
+                            </div>
+                            <h3 class="text-3xl font-extrabold tracking-tight mb-4 tabular-nums text-slate-800 leading-none">
+                                {{ formatAmount(totalMarketValue) }}
+                            </h3>
+                            <div class="grid grid-cols-2 gap-4 border-t border-slate-200/60 pt-3">
+                                <div>
+                                    <p class="text-[8px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Net Gain/Loss</p>
+                                    <p class="text-base font-extrabold tabular-nums" :class="totalPnL >= 0 ? 'text-rose-500' : 'text-emerald-500'">
+                                        {{ totalPnL >= 0 ? '+' : '' }}{{ formatAmount(totalPnL) }}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p class="text-[8px] font-bold text-slate-400 uppercase tracking-widest mb-0.5">Net ROI %</p>
+                                    <p class="text-base font-extrabold tabular-nums" :class="totalPnL >= 0 ? 'text-rose-500' : 'text-emerald-500'">
+                                        {{ totalPnL >= 0 ? '+' : '' }}{{ totalPnLPercent }}%
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 新增/編輯庫存表單 -->
+                    <div class="glass-panel p-6 rounded-lg shadow-glass-sm sticky top-24">
+                        <div class="flex items-center justify-between mb-6">
+                            <h2 class="text-sm font-extrabold text-slate-800 tracking-wide">{{ isEditing ? '修改紀錄' : '新增庫存' }}</h2>
+                            <button v-if="isEditing" @click="cancelEdit" class="text-[10px] font-bold text-brand-600 bg-brand-50 px-3 py-1 rounded-md hover:bg-brand-100 transition-colors uppercase">Cancel</button>
+                        </div>
+                        
+                        <form @submit.prevent="saveTransaction" class="space-y-5">
+                            <!-- 股票代號/名稱 (智慧下拉選單) -->
+                            <div class="relative z-20">
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5 ml-1">Symbol / Name</label>
+                                <div class="relative">
+                                    <input v-model.trim="form.symbol" type="text" required :disabled="isEditing" placeholder="自行輸入 或 點擊選擇" 
+                                        @focus="isDropdownOpen = true" @blur="closeDropdownDelay"
+                                        class="glass-input w-full px-4 py-3 rounded-md outline-none font-bold text-slate-800 focus:border-brand-500 focus:bg-white/80 focus:shadow-glow transition-all uppercase placeholder-slate-400">
+                                    <div v-if="detectedStockName" class="absolute right-2 top-2 px-2.5 py-1 bg-gradient-to-r from-brand-500 to-brand-600 text-white rounded text-[10px] font-bold shadow-sm pointer-events-none">
+                                        {{ detectedStockName }}
+                                    </div>
+                                </div>
+                                <transition name="fade-up">
+                                    <ul v-show="isDropdownOpen && sortedStocks.length > 0 && !isEditing" 
+                                        class="absolute left-0 top-full mt-2 w-full bg-white/90 backdrop-blur-xl border border-white/80 rounded-md shadow-glass z-50 max-h-48 overflow-y-auto custom-scrollbar">
+                                        <li class="px-3 py-2 text-[9px] font-bold text-slate-400 uppercase tracking-widest bg-slate-50/80 sticky top-0 backdrop-blur-md">
+                                            您的投資組合 (點擊帶入)
+                                        </li>
+                                        <li v-for="stock in sortedStocks" :key="stock.id"
+                                            @mousedown.prevent="selectStockFromDropdown(stock.id)"
+                                            class="px-4 py-2.5 hover:bg-brand-50 cursor-pointer flex justify-between items-center transition-colors border-b border-slate-100/50 last:border-0">
+                                            <span class="font-extrabold text-slate-800 text-sm">{{ stock.id }}</span>
+                                            <span class="text-[11px] font-bold text-slate-500">{{ marketNames[stock.id] || '' }}</span>
+                                        </li>
+                                    </ul>
+                                </transition>
+                            </div>
+
+                            <!-- 日期 -->
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5 ml-1">Date</label>
+                                <input v-model="form.date" type="date" required class="glass-input w-full px-4 py-3 rounded-md outline-none font-bold text-slate-800 focus:border-brand-500 focus:bg-white/80 focus:shadow-glow transition-all text-slate-600">
+                            </div>
+
+                            <!-- 股數 -->
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5 ml-1">Quantity (股數)</label>
+                                <input v-model.number="form.quantity" type="number" min="1" required placeholder="0" class="glass-input w-full px-4 py-3 rounded-md outline-none font-bold text-slate-800 focus:border-brand-500 focus:bg-white/80 focus:shadow-glow transition-all tabular-nums placeholder-slate-400">
+                            </div>
+
+                            <!-- 單價 -->
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5 ml-1">Price (單價)</label>
+                                <input v-model.number="form.price" type="number" step="0.01" min="0.01" required placeholder="0.00" class="glass-input w-full px-4 py-3 rounded-md outline-none font-bold text-slate-800 focus:border-brand-500 focus:bg-white/80 focus:shadow-glow transition-all tabular-nums placeholder-slate-400">
+                            </div>
+
+                            <!-- 送出按鈕 -->
+                            <button type="submit" :disabled="isSubmitting" 
+                                class="w-full mt-2 py-3.5 rounded-md font-bold text-white transition-all flex items-center justify-center gap-2 active:scale-95"
+                                :class="isEditing ? 'bg-amber-500 shadow-md shadow-amber-500/30' : 'bg-gradient-to-r from-brand-600 to-brand-700 shadow-glow'">
+                                <svg v-if="isSubmitting" class="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                                {{ isSubmitting ? '處理中...' : (isEditing ? '儲存變更' : '新增至投資組合') }}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- ▍ 右側面板：持股明細與即時行情 -->
+                <div class="lg:col-span-8 z-10 relative">
+                    
+                    <!-- 清單標題與【新增：檢視模式切換器】 -->
+                    <div class="flex justify-between items-end mb-6 px-1">
+                        <div>
+                            <h2 class="text-[1.35rem] font-extrabold text-slate-800 tracking-tight">Active Portfolio</h2>
+                            <div class="flex items-center gap-2 mt-1.5">
+                                <span class="w-2 h-2 rounded-full" :class="marketUpdateTime ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] animate-pulse' : 'bg-slate-300'"></span>
+                                <p class="text-[10px] text-slate-500 font-bold uppercase tracking-widest">
+                                    Last Sync: {{ marketUpdateTime || '準備同步行情...' }}
+                                </p>
+                            </div>
+                        </div>
+                        
+                        <!-- 右上角工具列：包含 排列方式切換(List/Grid) + 刷新按鈕 -->
+                        <div class="flex items-center gap-3">
+                            
+                            <!-- 🌟 新增：版面切換器 (List / Grid) -->
+                            <div class="flex bg-white/60 backdrop-blur-md p-1 rounded-md border border-white shadow-glass-sm">
+                                <!-- 清單模式按鈕 -->
+                                <button @click="viewMode = 'list'" :class="viewMode === 'list' ? 'bg-white shadow-sm text-brand-600' : 'text-slate-400 hover:text-slate-600'" class="p-1.5 rounded transition-all" title="清單檢視">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                                </button>
+                                <!-- 方塊模式按鈕 -->
+                                <button @click="viewMode = 'grid'" :class="viewMode === 'grid' ? 'bg-white shadow-sm text-brand-600' : 'text-slate-400 hover:text-slate-600'" class="p-1.5 rounded transition-all" title="網格檢視">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+                                </button>
+                            </div>
+                            
+                            <!-- 刷新按鈕 -->
+                            <button @click="fetchMarketData" :disabled="isLoadingMarket" class="text-[11px] font-extrabold text-brand-700 bg-white/60 backdrop-blur-md px-4 py-2.5 rounded-md border border-white hover:bg-white transition-all flex items-center gap-2 shadow-glass-sm active:scale-95">
+                                <svg :class="{'animate-spin': isLoadingMarket}" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                                刷新報價
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 載入中骨架屏 -->
+                    <div v-if="isLoading" class="space-y-4">
+                        <div v-for="i in 3" class="h-28 glass-panel rounded-lg animate-pulse"></div>
+                    </div>
+
+                    <!-- 無資料畫面 -->
+                    <div v-else-if="stocks.length === 0" class="glass-panel p-16 rounded-lg text-center flex flex-col items-center border-dashed border-2 border-slate-300/50">
+                        <div class="w-12 h-12 bg-slate-100 rounded-md flex items-center justify-center mb-4 text-slate-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+                        </div>
+                        <p class="text-slate-500 font-bold uppercase tracking-widest text-[11px]">尚無庫存，請從左側新增</p>
+                    </div>
+
+                    <!-- 🌟 核心修改：動態切換容器樣式 (清單/方塊) -->
+                    <!-- 如果是 'list' 則垂直堆疊 (space-y-4) -->
+                    <!-- 如果是 'grid' 則使用 CSS Grid，手機版單排、大螢幕雙排 (grid grid-cols-1 md:grid-cols-2 gap-4) -->
+                    <transition-group 
+                        tag="div" 
+                        name="list" 
+                        class="relative"
+                        :class="viewMode === 'list' ? 'space-y-4' : 'grid grid-cols-1 md:grid-cols-2 gap-4 items-start'">
+                        
+                        <!-- 每一檔股票卡片 -->
+                        <div v-for="stock in sortedStocks" :key="stock.id" 
+                            class="glass-panel rounded-lg overflow-hidden shadow-glass-sm transition-all group hover:bg-white/80 hover:shadow-glass duration-300 w-full">
+                            
+                            <!-- 卡片主要區塊 (動態套用排版 Class) -->
+                            <!-- 清單模式：flex-row (左右分佈) / 網格模式：flex-col (上下分佈) -->
+                            <div class="p-5 sm:p-6 cursor-pointer flex transition-all duration-300"
+                                 :class="viewMode === 'list' ? 'flex-row justify-between items-center' : 'flex-col items-start gap-4'"
+                                 @click="toggleExpand(stock.id)">
+                                
+                                <!-- 股票代號、名稱與標籤區 -->
+                                <div class="flex items-center gap-4 sm:gap-5" :class="viewMode === 'grid' ? 'w-full' : ''">
+                                    <div class="w-12 h-12 sm:w-14 sm:h-14 bg-gradient-to-br from-brand-50 to-white text-brand-600 border border-brand-100 rounded-md flex flex-col items-center justify-center shadow-sm shrink-0">
+                                        <span class="text-[8px] font-bold opacity-50 uppercase">{{ stock.id.substring(0,2) }}</span>
+                                        <span class="text-sm sm:text-[15px] font-extrabold">{{ stock.id }}</span>
+                                    </div>
+                                    <div class="min-w-0" :class="viewMode === 'grid' ? 'flex-1' : ''">
+                                        <h3 class="text-base sm:text-[1.15rem] font-extrabold text-slate-800 leading-tight truncate flex items-center gap-2" :class="viewMode === 'list' ? 'mb-1.5' : 'mb-2'">
+                                            {{ marketNames[stock.id] || '讀取中...' }}
+                                            <span class="text-[9px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">現股</span>
+                                        </h3>
+                                        <div class="flex flex-wrap gap-2">
+                                            <span class="text-[9px] sm:text-[10px] text-slate-600 font-bold uppercase tracking-widest bg-white/80 px-2 py-0.5 rounded border border-slate-200 shadow-sm">股數 {{ formatAmount(stock.totalQuantity) }}</span>
+                                            <span class="text-[9px] sm:text-[10px] text-slate-500 font-bold uppercase tracking-widest bg-slate-100/50 px-2 py-0.5 rounded border border-slate-200/50">Avg {{ formatPrice(stock.averagePrice) }}</span>
+                                            <span class="text-[9px] sm:text-[10px] text-brand-700 font-bold uppercase tracking-widest bg-brand-50 px-2 py-0.5 rounded border border-brand-100">Live {{ marketPrices[stock.id] ? formatPrice(marketPrices[stock.id]) : '---' }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- 損益試算顯示區 -->
+                                <!-- 網格模式下，加入頂部分隔線 (border-t) 並置滿寬度 -->
+                                <div class="shrink-0" :class="viewMode === 'list' ? 'text-right' : 'w-full pt-4 border-t border-slate-200/50 flex justify-between items-end'">
+                                    
+                                    <!-- 網格模式專用的左側提示標籤 -->
+                                    <p v-if="viewMode === 'grid'" class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Est. Return</p>
+
+                                    <template v-if="marketPrices[stock.id]">
+                                        <div class="flex flex-col items-end">
+                                            <p class="text-xl sm:text-[1.35rem] font-extrabold tabular-nums leading-none tracking-tight" :class="getPnL(stock) >= 0 ? 'text-rose-500' : 'text-emerald-500'">
+                                                {{ getPnL(stock) >= 0 ? '+' : '' }}{{ getPnLPercent(stock) }}%
+                                            </p>
+                                            <p class="text-[9px] sm:text-[10px] font-extrabold mt-1.5 uppercase tracking-widest" :class="getPnL(stock) >= 0 ? 'text-rose-500/80' : 'text-emerald-500/80'">
+                                                {{ getPnL(stock) >= 0 ? '+' : '' }}{{ formatAmount(Math.abs(getPnL(stock))) }}
+                                            </p>
+                                        </div>
+                                    </template>
+                                    <p v-else class="text-slate-300 text-[10px] font-bold italic uppercase whitespace-nowrap bg-slate-50 px-2 py-1 rounded-md">Syncing...</p>
+                                </div>
+                            </div>
+
+                            <!-- 單檔股票：交易明細清單 (點擊卡片後展開) -->
+                            <div v-show="expandedStock === stock.id" class="bg-white/40 backdrop-blur-md border-t border-white p-5 sm:p-6">
+                                <div class="space-y-2.5">
+                                    <div v-for="(tx, idx) in sortTransactions(stock.transactions)" :key="idx" 
+                                        class="flex justify-between items-center bg-white/70 px-4 sm:px-5 py-3 rounded-md border border-white shadow-sm group/row hover:bg-white transition-colors">
+                                        <div class="flex flex-col">
+                                            <span class="text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest">{{ tx.date }}</span>
+                                            <span class="font-extrabold text-slate-800 mt-1 tabular-nums text-xs sm:text-[13px]">{{ formatPrice(tx.price) }} <span class="text-slate-400 font-normal mx-1">×</span> {{ formatAmount(tx.quantity) }}</span>
+                                        </div>
+                                        <div class="flex items-center gap-3 sm:gap-4">
+                                            <span class="font-black text-slate-800 tracking-tight tabular-nums text-sm sm:text-[15px]">{{ formatAmount(tx.price * tx.quantity) }}</span>
+                                            <div class="flex gap-1.5 border-l border-slate-200 pl-2 sm:pl-3 opacity-0 group-hover/row:opacity-100 transition-opacity">
+                                                <button @click.stop="startEdit(stock.id, tx, tx.originalIndex)" class="p-1 sm:p-1.5 text-slate-400 hover:text-amber-500 bg-slate-50 hover:bg-amber-50 rounded transition-colors" title="編輯這筆交易">
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 9.5-9.5z"/></svg>
+                                                </button>
+                                                <button @click.stop="deleteTransaction(stock.id, tx.originalIndex)" class="p-1 sm:p-1.5 text-slate-400 hover:text-rose-500 bg-slate-50 hover:bg-rose-50 rounded transition-colors" title="刪除這筆交易">
+                                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </transition-group>
+                </div>
+            </div>
+        </main>
+
+        <!-- ==================== 浮動 Toast 提示訊息 UI ==================== -->
+        <transition name="fade-up">
+            <div v-if="toast.show" 
+                 class="fixed bottom-8 right-8 z-[100] px-5 py-3.5 rounded-lg shadow-[0_10px_40px_rgba(0,0,0,0.15)] flex items-center gap-3 backdrop-blur-md border"
+                 :class="toast.type === 'error' ? 'bg-rose-500/90 border-rose-400 text-white' : 'bg-emerald-500/90 border-emerald-400 text-white'">
+                <svg v-if="toast.type === 'success'" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                <svg v-else xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <span class="font-bold text-sm tracking-wide">{{ toast.message }}</span>
+            </div>
+        </transition>
+
+    </div>
+
+    <!-- Vue 3 Composition API & Firebase 核心邏輯 -->
+    <script type="module">
+        import { createApp, ref, computed, watch, onMounted } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
+        
+        // 🌟 1. 從我們抽離的模組中匯入常數與初始化好的 Firebase 實體
+        import { ALLOWED_EMAILS } from './js/config.js';
+        import { auth, db, provider, signInWithPopup, signOut, onAuthStateChanged } from './js/auth.js';
+        
+        // 🌟 2. 匯入其他尚未包含在 auth.js 內的 Firestore 方法 (保留您會用到的)
+        import { collection, setDoc, doc, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // 注意：這裡已經把舊的 let app, auth, db... 還有 isConfigReady 的判斷全數刪除了！
+
+        createApp({
+            setup() {
+                // ==========================================
+                // 1. 宣告響應式狀態 (State)
+                // ==========================================
+                const user = ref(null);                
+                const authLoading = ref(true);         
+                const stocks = ref([]);                
+                const marketPrices = ref({});          
+                const marketNames = ref({});           
+                const nameToCode = ref({});            
+                const marketUpdateTime = ref('');      
+                const isLoading = ref(true);           
+                const isLoadingMarket = ref(false);    
+                const isSubmitting = ref(false);       
+                const expandedStock = ref(null);       
+                const isEditing = ref(false);          
+                const editingIdx = ref(null);          
+                let typingTimer = null;                
+                
+                const isDropdownOpen = ref(false);     
+                
+                // 佈局模式 (List / Grid)
+                const viewMode = ref(localStorage.getItem('fintrack_view_mode') || 'list');
+                
+                watch(viewMode, (newVal) => {
+                    localStorage.setItem('fintrack_view_mode', newVal);
+                });
+
+                const toast = ref({ show: false, message: '', type: 'success' });
+                let toastTimer = null;
+
+                const form = ref({ 
+                    symbol: '', 
+                    price: null, 
+                    quantity: null, 
+                    date: new Date().toLocaleDateString('en-CA') 
+                });
+
+                // ==========================================
+                // 2. 💼 國泰證券專屬費率設定
+                // ==========================================
+                const CATHAY_DISCOUNT = 0.28; 
+                const MIN_FEE = 20;           
+                const TAX_RATE = 0.003;       
+
+                const getActualTotalCost = (stock) => {
+                    if (!stock.transactions) return stock.totalCost; 
+                    return stock.transactions.reduce((sum, tx) => {
+                        const gross = tx.price * tx.quantity;
+                        const fee = Math.max(Math.floor(gross * 0.001425 * CATHAY_DISCOUNT), MIN_FEE);
+                        return sum + gross + fee;
+                    }, 0);
+                };
+
+                const getActualNetValue = (stock) => {
+                    const livePrice = marketPrices.value[stock.id] || stock.averagePrice;
+                    const grossValue = livePrice * stock.totalQuantity;
+                    const sellFee = Math.max(Math.floor(grossValue * 0.001425 * CATHAY_DISCOUNT), MIN_FEE);
+                    const sellTax = Math.floor(grossValue * TAX_RATE); 
+                    return grossValue - sellFee - sellTax;
+                };
+
+                // ==========================================
+                // 3. 基礎輔助函式
+                // ==========================================
+                const showToast = (message, type = 'success') => {
+                    toast.value = { show: true, message, type };
+                    clearTimeout(toastTimer);
+                    toastTimer = setTimeout(() => { toast.value.show = false; }, 3000);
+                };
+
+                const formatAmount = (v) => new Intl.NumberFormat('en-US').format(Math.round(v));
+                const formatPrice = (v) => new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(v);
+
+                const getPnL = (stock) => getActualNetValue(stock) - getActualTotalCost(stock);
+
+                const getPnLPercent = (stock) => {
+                    const netCost = getActualTotalCost(stock);
+                    if (netCost === 0) return 0;
+                    return (((getActualNetValue(stock) / netCost) - 1) * 100).toFixed(2);
+                };
+
+                const toggleExpand = (id) => { expandedStock.value = expandedStock.value === id ? null : id; };
+                const sortTransactions = (txs) => txs.map((t, i) => ({...t, originalIndex: i})).sort((a,b) => new Date(b.date) - new Date(a.date));
+
+                const selectStockFromDropdown = (symbol) => {
+                    form.value.symbol = symbol;      
+                    isDropdownOpen.value = false;    
+                };
+
+                const closeDropdownDelay = () => {
+                    setTimeout(() => { isDropdownOpen.value = false; }, 200);
+                };
+
+                // ==========================================
+                // 4. 計算屬性
+                // ==========================================
+                const detectedStockName = computed(() => {
+                    const input = form.value.symbol.trim().toUpperCase();
+                    if (!input) return null;
+                    if (marketNames.value[input]) return marketNames.value[input]; 
+                    if (nameToCode.value[input]) return `(${nameToCode.value[input]})`; 
+                    return null;
+                });
+                
+                const sortedStocks = computed(() => [...stocks.value].sort((a,b) => a.id.localeCompare(b.id)));
+                const totalMarketValue = computed(() => stocks.value.reduce((sum, s) => sum + getActualNetValue(s), 0));
+                const totalCostValue = computed(() => stocks.value.reduce((sum, s) => sum + getActualTotalCost(s), 0));
+                const totalPnL = computed(() => totalMarketValue.value - totalCostValue.value);
+                const totalPnLPercent = computed(() => totalCostValue.value === 0 ? 0 : ((totalPnL.value / totalCostValue.value) * 100).toFixed(2));
+
+                // ==========================================
+                // 5. 監聽器
+                // ==========================================
+                watch(() => form.value.symbol, (newVal) => {
+                    if (isEditing.value || !newVal) return;
+                    const inputClean = newVal.trim().toUpperCase();
+                    
+                    if (nameToCode.value[inputClean]) {
+                        form.value.symbol = nameToCode.value[inputClean]; 
+                    }
+                    
+                    if (inputClean.length >= 4) {
+                        clearTimeout(typingTimer);
+                        typingTimer = setTimeout(() => {
+                            if (!marketPrices.value[inputClean] && !form.value.price) {
+                                fetchSingleQuote(inputClean);
+                            }
+                        }, 600);
+                    }
+                });
+
+                // ==========================================
+                // 6. 核心 API 請求與資料存取
+                // ==========================================
+                const fetchSingleQuote = async (symbol) => {
+                    const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}.TW`;
+                    const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(yahooUrl)}&t=${Date.now()}`;
+                    try {
+                        const response = await fetch(proxyUrl);
+                        if (response.ok) {
+                            const result = await response.json();
+                            const data = JSON.parse(result.contents);
+                            const priceVal = data?.chart?.result?.[0]?.meta?.regularMarketPrice;
+                            if (priceVal && priceVal > 0) form.value.price = priceVal;
+                        }
+                    } catch(e) {}
+                };
+
+                const fetchStockMapping = async () => {
+                    const cachedNames = localStorage.getItem('marketNames');
+                    const cachedCodes = localStorage.getItem('nameToCode');
+                    if (cachedNames && cachedCodes) {
+                        marketNames.value = JSON.parse(cachedNames);
+                        nameToCode.value = JSON.parse(cachedCodes);
+                        return; 
+                    }
+
+                    const ts = Date.now();
+                    const twseUrl = `https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL?t=${ts}`;
+                    const proxies = [
+                        `https://api.allorigins.win/get?url=${encodeURIComponent(twseUrl)}`,
+                        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(twseUrl)}`,
+                        `https://corsproxy.io/?${encodeURIComponent(twseUrl)}`
+                    ];
+                    
+                    for (let p of proxies) {
+                        try {
+                            const res = await fetch(p);
+                            if (!res.ok) continue;
+                            let data = await res.json();
+                            if (data.contents) data = JSON.parse(data.contents);
+                            if (Array.isArray(data)) {
+                                updateMarketMapping(data);
+                                return; 
+                            }
+                        } catch (e) { }
+                    }
+                };
+
+                const updateMarketMapping = (data) => {
+                    const names = {}, revNames = {};
+                    data.forEach(item => {
+                        const code = item.Code, name = item.Name;
+                        if (code && name) {
+                            names[code] = name;
+                            revNames[name.toUpperCase()] = code;
+                            const rawPrice = item.ClosingPrice ? item.ClosingPrice.replace(/,/g, '') : '0';
+                            if (!marketPrices.value[code]) {
+                                marketPrices.value[code] = parseFloat(rawPrice);
+                            }
+                        }
+                    });
+                    
+                    marketNames.value = names; 
+                    nameToCode.value = revNames;
+                    
+                    localStorage.setItem('marketNames', JSON.stringify(names));
+                    localStorage.setItem('nameToCode', JSON.stringify(revNames));
+                };
+
+                const fetchMarketData = async () => {
+                    if (!stocks.value.length) return;
+                    isLoadingMarket.value = true;
+                    
+                    for (let stock of stocks.value) {
+                        const symbol = stock.id;
+                        const yahooUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${symbol}.TW`;
+                        
+                        const proxies = [
+                            { url: `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(yahooUrl)}`, type: 'direct' },
+                            { url: `https://api.allorigins.win/get?url=${encodeURIComponent(yahooUrl)}&t=${Date.now()}`, type: 'allorigins' },
+                            { url: `https://corsproxy.io/?${encodeURIComponent(yahooUrl)}`, type: 'direct' }
+                        ];
+                        
+                        let success = false;
+                        for (let proxy of proxies) {
+                            if (success) break;
+                            try {
+                                const response = await fetch(proxy.url);
+                                if (response.ok) {
+                                    let data;
+                                    if (proxy.type === 'allorigins') {
+                                        const result = await response.json();
+                                        if (result.contents) data = JSON.parse(result.contents);
+                                    } else {
+                                        data = await response.json();
+                                    }
+                                    
+                                    const priceVal = data?.chart?.result?.[0]?.meta?.regularMarketPrice;
+                                    if (priceVal && priceVal > 0) {
+                                        marketPrices.value[symbol] = priceVal;
+                                        success = true;
+                                    }
+                                }
+                            } catch (err) { } 
+                        }
+                        if (!success) {
+                            showToast(`${symbol} 行情同步失敗`, 'error');
+                        }
+                    }
+                    
+                    marketUpdateTime.value = new Date().toLocaleTimeString();
+                    isLoadingMarket.value = false;
+                    showToast('即時行情更新完畢！', 'success');
+                };
+
+                const fetchStocksFromDB = (uid) => {
+                    isLoading.value = true;
+                    const stocksRef = collection(db, 'users', uid, 'stocks');
+                    
+                    onSnapshot(stocksRef, (snap) => {
+                        stocks.value = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        isLoading.value = false;
+                        if (stocks.value.length > 0) fetchMarketData(); 
+                    }, (err) => {
+                        console.error("Firestore Listen Error:", err);
+                        showToast('資料庫連線異常', 'error');
+                        isLoading.value = false;
+                    });
+                };
+
+                const saveTransaction = async () => {
+                    if (!user.value || !form.value.symbol) return;
+                    
+                    const priceVal = parseFloat(form.value.price);
+                    const qtyVal = parseInt(form.value.quantity);
+                    if (isNaN(priceVal) || isNaN(qtyVal) || qtyVal <= 0) return;
+
+                    isSubmitting.value = true;
+                    try {
+                        const symbol = form.value.symbol.toUpperCase();
+                        const stockRef = doc(db, 'users', user.value.uid, 'stocks', symbol);
+                        const existing = stocks.value.find(s => s.id === symbol);
+                        
+                        let txs = existing ? [...(existing.transactions || [])] : [];
+                        const newTx = { price: priceVal, quantity: qtyVal, date: form.value.date };
+                        
+                        if (isEditing.value && editingIdx.value !== null) {
+                            txs[editingIdx.value] = newTx; 
+                        } else {
+                            txs.push(newTx); 
+                        }
+
+                        const totalQuantity = txs.reduce((sum, t) => sum + t.quantity, 0);
+                        const totalCost = txs.reduce((sum, t) => sum + (t.price * t.quantity), 0);
+                        const averagePrice = totalCost / totalQuantity;
+                        
+                        await setDoc(stockRef, { 
+                            transactions: txs, totalQuantity, totalCost, averagePrice 
+                        });
+                        
+                        showToast(isEditing.value ? '✅ 紀錄修改成功' : '✅ 成功新增一筆庫存');
+                        cancelEdit(); 
+                        expandedStock.value = symbol; 
+                    } catch (e) {
+                        showToast('寫入失敗，請檢查網路連線', 'error');
+                    } finally { 
+                        isSubmitting.value = false; 
+                    }
+                };
+
+                const deleteTransaction = async (symbol, originIdx) => {
+                    if (!window.confirm(`確定要刪除 ${symbol} 的這筆交易紀錄嗎？`)) return;
+
+                    const stock = stocks.value.find(s => s.id === symbol);
+                    const txs = [...stock.transactions];
+                    txs.splice(originIdx, 1); 
+                    const stockRef = doc(db, 'users', user.value.uid, 'stocks', symbol);
+                    
+                    try {
+                        if (txs.length === 0) {
+                            await deleteDoc(stockRef); 
+                            showToast(`🗑️ ${symbol} 庫存已清空`, 'success');
+                        } else {
+                            const totalQuantity = txs.reduce((sum, t) => sum + t.quantity, 0);
+                            const totalCost = txs.reduce((sum, t) => sum + (t.price * t.quantity), 0);
+                            await setDoc(stockRef, { transactions: txs, totalQuantity, totalCost, averagePrice: totalCost / totalQuantity });
+                            showToast('🗑️ 紀錄已刪除', 'success');
+                        }
+                    } catch(e) {
+                        showToast('刪除失敗', 'error');
+                    }
+                };
+
+                const handleLogin = async () => {
+                    try { await signInWithPopup(auth, provider); } catch (e) { console.error(e); }
+                };
+                
+                const handleLogout = () => { signOut(auth); user.value = null; stocks.value = []; };
+
+                const startEdit = (symbol, tx, idx) => {
+                    isEditing.value = true; editingIdx.value = idx;
+                    form.value = { symbol, price: tx.price, quantity: tx.quantity, date: tx.date };
+                    window.scrollTo({ top: 0, behavior: 'smooth' }); 
+                };
+
+                const cancelEdit = () => {
+                    isEditing.value = false; editingIdx.value = null;
+                    form.value = { symbol: '', price: null, quantity: null, date: new Date().toLocaleDateString('en-CA') };
+                };
+
+                onMounted(() => {
+                    fetchStockMapping();
+                    
+                    onAuthStateChanged(auth, async (curr) => {
+                        if (curr) {
+                            if (ALLOWED_EMAILS.length > 0 && !ALLOWED_EMAILS.includes(curr.email)) {
+                                await signOut(auth);
+                                user.value = null;
+                                authLoading.value = false;
+                                isLoading.value = false;
+                                showToast(`拒絕存取：此帳號無權限 (${curr.email})`, 'error');
+                                return;
+                            }
+
+                            user.value = curr;
+                            authLoading.value = false;
+                            fetchStocksFromDB(curr.uid); 
+                        } else {
+                            user.value = null;
+                            authLoading.value = false;
+                            isLoading.value = false;
+                        }
+                    });
+                });
+
+                return {
+                    user, authLoading, form, stocks, isLoading, isLoadingMarket, isSubmitting, expandedStock, isEditing, marketPrices, marketNames, marketUpdateTime, detectedStockName,
+                    totalMarketValue, totalPnL, totalPnLPercent, sortedStocks, toast, isDropdownOpen, viewMode,
+                    handleLogin, handleLogout, saveTransaction, startEdit, cancelEdit, deleteTransaction, 
+                    getPnL, getPnLPercent, sortTransactions, toggleExpand, fetchMarketData, formatAmount, formatPrice, selectStockFromDropdown, closeDropdownDelay
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
